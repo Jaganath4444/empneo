@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>GlowTasks — Attractive Task Manager</title>
+  <!-- Tailwind via CDN for quick styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Extra small custom styling */
+    .glass { background: linear-gradient(135deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02)); backdrop-filter: blur(6px); }
+    .task-enter { transform: translateY(-6px) scale(.99); opacity: 0 } 
+    .task-enter-active { transform: translateY(0) scale(1); opacity: 1; transition: all 180ms cubic-bezier(.2,.9,.3,1); }
+    .task-exit { opacity: 1; transform: scale(1) }
+    .task-exit-active { opacity: 0; transform: scale(.98); transition: all 140ms ease-in; }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-b from-slate-900 via-slate-800 to-slate-950 text-slate-100 flex items-center justify-center p-6">
+  <main class="w-full max-w-3xl">
+    <section class="glass rounded-3xl p-6 shadow-2xl border border-slate-700/60">
+      <header class="flex items-center justify-between mb-4">
+        <div>
+          <h1 class="text-2xl font-extrabold tracking-tight">GlowTasks</h1>
+          <p class="text-sm text-slate-300">Fast, beautiful, and free — add or remove tasks anytime.</p>
+        </div>
+        <div class="text-sm text-slate-400">Local • no account</div>
+      </header>
+
+      <!-- Input -->
+      <div class="flex gap-3 items-center mb-5">
+        <label for="taskInput" class="sr-only">Add task</label>
+        <input id="taskInput" type="text" placeholder="What do you want to do? (press Enter to add)"
+               class="flex-1 rounded-xl p-3 bg-slate-900/60 border border-slate-700 text-slate-100 outline-none focus:ring-2 focus:ring-indigo-500" />
+        <button id="addBtn" class="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 hover:scale-[1.02] transform transition">Add</button>
+      </div>
+
+      <!-- Controls -->
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex gap-2 items-center text-sm text-slate-300">
+          <span id="count">0 tasks</span>
+          <button id="clearCompleted" class="ml-2 text-xs text-slate-400 hover:underline">Clear completed</button>
+        </div>
+        <div class="flex gap-2">
+          <button class="filterBtn px-3 py-1 text-sm rounded-md" data-filter="all">All</button>
+          <button class="filterBtn px-3 py-1 text-sm rounded-md" data-filter="active">Active</button>
+          <button class="filterBtn px-3 py-1 text-sm rounded-md" data-filter="completed">Completed</button>
+        </div>
+      </div>
+
+      <!-- Task list -->
+      <ul id="taskList" class="space-y-3">
+        <!-- tasks injected here -->
+      </ul>
+
+      <footer class="mt-5 text-xs text-slate-400">Tip: Double-click a task to toggle complete. Long-press the delete icon to confirm.</footer>
+    </section>
+
+    <section class="mt-6 text-center text-slate-400 text-sm">
+      <p>Want this as a single-file download or a React component? Tell me and I'll convert it.</p>
+    </section>
+  </main>
+
+  <template id="taskTpl">
+    <li class="task-card flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-900/40 border border-slate-700/40">
+      <div class="flex items-center gap-3">
+        <button class="toggleBtn w-9 h-9 rounded-full border flex items-center justify-center" aria-label="toggle complete">
+          <!-- check SVG inserted by JS -->
+        </button>
+        <div class="taskText break-words"></div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button class="editBtn p-2 rounded-md text-slate-300 hover:bg-slate-800/40" title="Edit">✎</button>
+        <button class="delBtn p-2 rounded-md text-rose-400 hover:bg-rose-900/10" title="Delete">🗑</button>
+      </div>
+    </li>
+  </template>
+
+  <script>
+    // Simple, robust task manager: add, delete, toggle, edit, filters, localStorage
+    (()=>{
+      const STORAGE_KEY = 'glowtasks:v1';
+      const input = document.getElementById('taskInput');
+      const addBtn = document.getElementById('addBtn');
+      const taskList = document.getElementById('taskList');
+      const countEl = document.getElementById('count');
+      const clearCompleted = document.getElementById('clearCompleted');
+      const filterBtns = document.querySelectorAll('.filterBtn');
+      const tpl = document.getElementById('taskTpl');
+
+      let tasks = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      let filter = 'all';
+
+      function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks)); }
+
+      function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
+
+      function render(){
+        taskList.innerHTML = '';
+        const visible = tasks.filter(t => filter === 'all' || (filter==='active' && !t.done) || (filter==='completed' && t.done));
+        visible.forEach(t => taskList.appendChild(renderTask(t)));
+        countEl.textContent = `${tasks.filter(t=>!t.done).length} active / ${tasks.length} total`;
+        // update active filter style
+        filterBtns.forEach(b => b.classList.toggle('bg-slate-700/40 text-white', b.dataset.filter===filter));
+      }
+
+      function renderTask(t){
+        const node = tpl.content.firstElementChild.cloneNode(true);
+        const toggleBtn = node.querySelector('.toggleBtn');
+        const textEl = node.querySelector('.taskText');
+        const delBtn = node.querySelector('.delBtn');
+        const editBtn = node.querySelector('.editBtn');
+
+        // set content
+        textEl.textContent = t.text;
+        node.dataset.id = t.id;
+        node.classList.add('task-enter-active');
+
+        // styles for done
+        if(t.done){ textEl.classList.add('line-through','text-slate-400','opacity-80'); toggleBtn.innerHTML = '✔'; }
+        else { toggleBtn.innerHTML = ''; }
+
+        // toggle
+        toggleBtn.addEventListener('click', ()=>{
+          t.done = !t.done; save(); render();
+        });
+
+        // double-click to toggle
+        textEl.addEventListener('dblclick', ()=>{ t.done = !t.done; save(); render(); });
+
+        // delete (long-press to confirm on touch, quick click asks confirm)
+        let longpressTimer;
+        delBtn.addEventListener('mousedown', ()=>{ longpressTimer = setTimeout(()=>{ removeTask(t.id); }, 800); });
+        delBtn.addEventListener('touchstart', ()=>{ longpressTimer = setTimeout(()=>{ removeTask(t.id); }, 800); });
+        delBtn.addEventListener('mouseup', ()=>{ clearTimeout(longpressTimer); });
+        delBtn.addEventListener('mouseleave', ()=>{ clearTimeout(longpressTimer); });
+        delBtn.addEventListener('touchend', ()=>{ clearTimeout(longpressTimer); });
+        delBtn.addEventListener('click', (e)=>{ e.stopPropagation(); if(confirm('Delete this task?')) removeTask(t.id); });
+
+        // edit
+        editBtn.addEventListener('click', ()=>{ startEdit(t.id); });
+
+        return node;
+      }
+
+      function addTask(text){
+        text = text.trim(); if(!text) return;
+        const t = { id: uid(), text, done: false, created: Date.now() };
+        tasks.unshift(t); save(); render(); input.value = ''; input.focus();
+      }
+
+      function removeTask(id){ tasks = tasks.filter(x=>x.id!==id); save(); render(); }
+
+      function startEdit(id){
+        const t = tasks.find(x=>x.id===id); if(!t) return;
+        const newText = prompt('Edit task', t.text);
+        if(newText===null) return; // cancelled
+        if(newText.trim()===''){ if(confirm('Empty text — delete task?')) removeTask(id); return; }
+        t.text = newText.trim(); save(); render();
+      }
+
+      // events
+      addBtn.addEventListener('click', ()=> addTask(input.value));
+      input.addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ addTask(input.value); } if(e.key==='Escape'){ input.value=''; } });
+
+      clearCompleted.addEventListener('click', ()=>{ if(confirm('Remove all completed tasks?')){ tasks = tasks.filter(t=>!t.done); save(); render(); } });
+
+      filterBtns.forEach(b => b.addEventListener('click', ()=>{ filter = b.dataset.filter; render(); }));
+
+      // accessibility: focus input on load
+      window.addEventListener('load', ()=>{ input.focus(); render(); });
+
+      // expose for console debugging (optional)
+      window.__GlowTasks = { get tasks(){ return tasks; }, set filter(v){ filter=v; render(); } };
+
+    })();
+  </script>
+</body>
+</html>
